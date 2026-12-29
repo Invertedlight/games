@@ -45,6 +45,7 @@ import {
 } from "./engine/storage";
 import { winRate, type GameId, type GameStats, type Settings, type ThemeId } from "./engine/types";
 import { playSound } from "./ui/audio";
+import { foundationOrigins, startWinCelebration, stopWinCelebration } from "./ui/celebrate";
 import { suitSvg } from "./ui/suits";
 
 type AnyState = KlondikeState | SpiderState | FreeCellState;
@@ -65,6 +66,7 @@ let stats: Record<GameId, GameStats> = loadStats();
 let session: Session;
 let toastTimer = 0;
 let hintTimer = 0;
+let winDialogTimer = 0;
 let drag: DragState | null = null;
 let lastTap = { time: 0, key: "" };
 
@@ -150,13 +152,13 @@ function markPlayed(): void {
   session.counted = true;
 }
 
-function noteWin(): void {
-  if (!session.state.won || session.wonRecorded) return;
+function noteWin(): boolean {
+  if (!session.state.won || session.wonRecorded) return false;
   pauseTimer();
   stats[session.game] = recordWin(stats[session.game], currentElapsed(), session.state.moves);
   session.wonRecorded = true;
   playSound("win", settings.sound);
-  celebrate();
+  return true;
 }
 
 function commit(next: AnyState, sound: "place" | "foundation" | "deal" | "flip" = "place"): void {
@@ -165,12 +167,21 @@ function commit(next: AnyState, sound: "place" | "foundation" | "deal" | "flip" 
   markPlayed();
   ensureTimer();
   playSound(sound, settings.sound);
-  noteWin();
+  const wonNow = noteWin();
   persist();
   render();
+  if (wonNow) celebrate();
+}
+
+function stopWinUi(): void {
+  window.clearTimeout(winDialogTimer);
+  winDialogTimer = 0;
+  stopWinCelebration();
 }
 
 function newDeal(game = session.game): void {
+  stopWinUi();
+  closeDialog();
   pauseTimer();
   persist();
   settings.lastGame = game;
@@ -180,6 +191,8 @@ function newDeal(game = session.game): void {
 }
 
 function restartDeal(): void {
+  stopWinUi();
+  closeDialog();
   pauseTimer();
   const seed = session.state.seed;
   session = startSession(session.game, freshState(session.game, seed), session.counted);
@@ -190,6 +203,8 @@ function restartDeal(): void {
 function undo(): void {
   const previous = session.history.pop();
   if (!previous) return;
+  stopWinUi();
+  closeDialog();
   session.state = previous;
   session.wonRecorded = previous.won;
   persist();
@@ -199,6 +214,8 @@ function undo(): void {
 
 function switchGame(game: GameId): void {
   if (game === session.game) return;
+  stopWinUi();
+  closeDialog();
   pauseTimer();
   persist();
   settings.lastGame = game;
@@ -230,33 +247,30 @@ function showToast(message: string): void {
 }
 
 function celebrate(): void {
-  document.querySelector(".celebrate")?.remove();
-  const layer = document.createElement("div");
-  layer.className = "celebrate";
-  const marks = ["♠", "♥", "♦", "♣"];
-  for (let i = 0; i < 28; i++) {
-    const bit = document.createElement("i");
-    bit.textContent = marks[i % 4];
-    bit.style.left = `${Math.random() * 100}%`;
-    bit.style.animationDelay = `${Math.random() * 0.6}s`;
-    bit.style.color = i % 2 ? "#f0d48a" : "#fff";
-    bit.style.fontSize = `${16 + Math.random() * 18}px`;
-    layer.appendChild(bit);
-  }
-  document.body.appendChild(layer);
-  window.setTimeout(() => layer.remove(), 2800);
-  showWinDialog();
+  stopWinUi();
+  const kind = startWinCelebration({
+    foundations: session.state.foundations,
+    origins: foundationOrigins(),
+  });
+  const delay = kind ? 1400 : 0;
+  winDialogTimer = window.setTimeout(() => {
+    winDialogTimer = 0;
+    showWinDialog();
+  }, delay);
 }
 
 function showWinDialog(): void {
-  openDialog(`
+  openDialog(
+    `
     <h2>You won</h2>
     <p>${labelFor(session.game)} cleared in ${formatTime(currentElapsed())} and ${session.state.moves} moves.</p>
     <div class="row-actions">
       <button data-action="new">New Deal</button>
       <button data-action="close-dialog">Keep looking</button>
     </div>
-  `);
+  `,
+    "win-overlay",
+  );
 }
 
 function labelFor(game: GameId): string {
@@ -353,7 +367,7 @@ function renderBoard(): string {
         ${state.foundations
           .map(
             (pile, index) =>
-              `<div class="slot" data-drop="foundation" data-col="${index}" data-source="${pile.length ? "foundation" : ""}" data-index="${index}">${
+              `<div class="slot" data-drop="foundation" data-foundation="${index}" data-col="${index}" data-source="${pile.length ? "foundation" : ""}" data-index="${index}">${
                 pile.length ? cardHtml(pile[pile.length - 1]) : emptySlot("A")
               }</div>`,
           )
@@ -366,7 +380,7 @@ function renderBoard(): string {
   if (state.game === "spider") {
     const foundations = Array.from({ length: 8 }, (_, index) => {
       const pile = state.foundations[index];
-      return `<div class="slot">${pile ? cardHtml(pile[pile.length - 1]) : emptySlot("")}</div>`;
+      return `<div class="slot" data-foundation="${index}">${pile ? cardHtml(pile[pile.length - 1]) : emptySlot("")}</div>`;
     });
     return `
       <div class="row top-row">
@@ -391,7 +405,7 @@ function renderBoard(): string {
       ${state.foundations
         .map(
           (pile, index) =>
-            `<div class="slot" data-drop="foundation" data-col="${index}" data-source="${pile.length ? "foundation" : ""}" data-index="${index}">${
+            `<div class="slot" data-drop="foundation" data-foundation="${index}" data-col="${index}" data-source="${pile.length ? "foundation" : ""}" data-index="${index}">${
               pile.length ? cardHtml(pile[pile.length - 1]) : emptySlot("A")
             }</div>`,
         )
@@ -803,10 +817,10 @@ function onAction(action: string): void {
   else if (action === "close-dialog") closeDialog();
 }
 
-function openDialog(html: string): void {
+function openDialog(html: string, extraClass = ""): void {
   closeDialog();
   const overlay = document.createElement("div");
-  overlay.className = "overlay";
+  overlay.className = extraClass ? `overlay ${extraClass}` : "overlay";
   overlay.innerHTML = `<div class="dialog">${html}</div>`;
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) closeDialog();
@@ -815,7 +829,9 @@ function openDialog(html: string): void {
 }
 
 function closeDialog(): void {
+  const hadWinDialog = Boolean(document.querySelector(".overlay.win-overlay"));
   document.querySelector(".overlay")?.remove();
+  if (hadWinDialog) stopWinUi();
 }
 
 function openStats(): void {
@@ -907,6 +923,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("resize", () => {
+  stopWinCelebration();
   fitCards();
   positionTableau();
 });
