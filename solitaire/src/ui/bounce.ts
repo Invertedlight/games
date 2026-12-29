@@ -25,7 +25,7 @@ export interface BounceSize {
   height: number;
 }
 
-const SETTLE_SPEED = 28;
+const SETTLE_SPEED = 18;
 
 export function chooseCelebration(random: () => number = Math.random): CelebrationKind {
   return random() < 0.5 ? "waterfall" : "cascade";

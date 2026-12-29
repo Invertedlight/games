@@ -163,7 +163,7 @@ function spawnCascade(particles: Particle[], session: ActiveCelebration, launch:
 
 function makeSymbol(): Particle {
   const view = viewport();
-  const fontSize = 18 + Math.random() * 20;
+  const fontSize = 24 + Math.random() * 22;
   const suit = SUITS[Math.floor(Math.random() * SUITS.length)];
   return {
     kind: "symbol",
@@ -177,9 +177,9 @@ function makeSymbol(): Particle {
     world: {
       width: view.width,
       height: view.height,
-      gravity: 1650,
-      restitution: 0.58 + Math.random() * 0.16,
-      friction: 0.92,
+      gravity: 1500,
+      restitution: 0.7 + Math.random() * 0.14,
+      friction: 0.94,
       bounceWalls: true,
     },
     color: Math.random() > 0.5 ? "#f0d48a" : "#fff8ea",
@@ -208,9 +208,9 @@ function makeCard(card: Card, origin: { x: number; y: number }, size: BounceSize
     world: {
       width: view.width,
       height: view.height,
-      gravity: 1750,
-      restitution: 0.62 + Math.random() * 0.12,
-      friction: 0.985,
+      gravity: 1680,
+      restitution: 0.72 + Math.random() * 0.1,
+      friction: 0.99,
       bounceWalls: false,
     },
     color: isRed(card.suit) ? "#c81e3a" : "#1b1f24",
@@ -302,12 +302,21 @@ function drawCard(
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = isRed(card.suit) ? "#c81e3a" : "#1b1f24";
-  ctx.font = `700 ${Math.max(11, size.width * 0.22)}px "Avenir Next", "Segoe UI", sans-serif`;
+  const rankSize = Math.max(11, size.width * 0.22);
+  const suitSize = Math.max(10, size.width * 0.18);
+  ctx.font = `700 ${rankSize}px "Avenir Next", "Segoe UI", sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText(RANK_LABEL[card.rank], -size.width / 2 + 5, -size.height / 2 + 4);
-  ctx.font = `${Math.max(10, size.width * 0.18)}px "Avenir Next", "Segoe UI", sans-serif`;
-  ctx.fillText(SUIT_SYMBOL[card.suit], -size.width / 2 + 5, -size.height / 2 + 4 + size.width * 0.22);
+  ctx.font = `${suitSize}px "Avenir Next", "Segoe UI", sans-serif`;
+  ctx.fillText(SUIT_SYMBOL[card.suit], -size.width / 2 + 5, -size.height / 2 + 4 + rankSize);
+  ctx.save();
+  ctx.rotate(Math.PI);
+  ctx.font = `700 ${rankSize}px "Avenir Next", "Segoe UI", sans-serif`;
+  ctx.fillText(RANK_LABEL[card.rank], -size.width / 2 + 5, -size.height / 2 + 4);
+  ctx.font = `${suitSize}px "Avenir Next", "Segoe UI", sans-serif`;
+  ctx.fillText(SUIT_SYMBOL[card.suit], -size.width / 2 + 5, -size.height / 2 + 4 + rankSize);
+  ctx.restore();
   ctx.font = `${size.width * 0.42}px "Avenir Next", "Segoe UI", sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

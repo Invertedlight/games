@@ -252,7 +252,7 @@ function celebrate(): void {
     foundations: session.state.foundations,
     origins: foundationOrigins(),
   });
-  const delay = kind ? 1400 : 0;
+  const delay = kind ? 1800 : 0;
   winDialogTimer = window.setTimeout(() => {
     winDialogTimer = 0;
     showWinDialog();

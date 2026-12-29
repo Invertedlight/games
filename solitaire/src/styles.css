@@ -377,7 +377,7 @@ button:disabled {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  z-index: 45;
+  z-index: 35;
 }
 
 @media (prefers-reduced-motion: reduce) {
